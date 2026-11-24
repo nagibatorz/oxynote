@@ -151,6 +151,23 @@ function valueMatcher(text: string) {
 	return { field: match[1], regex: match[2].endsWith("~") }
 }
 
+// alternativeStart is where the regex alternative being typed starts:
+// after the last unescaped pipe in the string so far. A backslash
+// escapes the pipe after it, so the alternative keeps going.
+function alternativeStart(doc: string, from: number, pos: number) {
+	let start = from + 1
+
+	for (let i = from + 1; i < pos; i++) {
+		if (doc.charAt(i) === "\\") {
+			i++
+		} else if (doc.charAt(i) === "|") {
+			start = i + 1
+		}
+	}
+
+	return start
+}
+
 // what the query holds before the cursor, read character by character.
 // The parse tree cannot say this alone. An unclosed string has no node,
 // but a value is typed in an unclosed string. string and selector are
@@ -371,6 +388,13 @@ export function useLogQLQueryExtension(
 				return null
 			}
 
+			// a regex matcher offers values for the alternative being
+			// typed. An exact matcher keeps the whole value, since a
+			// pipe in it is literal.
+			const start = matcher.regex
+				? alternativeStart(doc, from, ctx.pos)
+				: from + 1
+
 			const apply = (value: string) =>
 				quote === "`" && value.includes("`")
 					? null
@@ -378,7 +402,7 @@ export function useLogQLQueryExtension(
 
 			if (scan.selector !== null) {
 				return {
-					from: from + 1,
+					from: start,
 					options: await fieldValues(
 						matcher.field,
 						otherMatchers(doc, scan.selector, ctx.pos),
@@ -392,7 +416,7 @@ export function useLogQLQueryExtension(
 			}
 
 			return {
-				from: from + 1,
+				from: start,
 				options: await fieldValues(
 					matcher.field,
 					doc.slice(0, scan.stagePipe).trim(),
