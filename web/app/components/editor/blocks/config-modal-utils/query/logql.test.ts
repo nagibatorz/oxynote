@@ -138,6 +138,31 @@ describe("useLogQLQueryExtension", () => {
 			expect(options.find((o) => o.label === 'a.b"c')?.apply).toBe(expected)
 		})
 
+		it.for([
+			{
+				name: "starts the completion after the pipe in a regex matcher",
+				doc: '{app=~"api|¦"}',
+				expected: 11,
+			},
+			{
+				name: "skips an escaped pipe in a regex matcher",
+				doc: '{app=~"a\\|b|¦"}',
+				expected: 12,
+			},
+			{
+				name: "keeps the whole value in an exact matcher",
+				doc: '{app="api|¦"}',
+				expected: 6,
+			},
+		])("$name", async ({ doc, expected }, { expect }) => {
+			const { complete } = makeComplete()
+
+			const { labels, from } = await complete(doc)
+
+			expect(labels).toEqual(["api", 'a.b"c', "$env", "$window"])
+			expect(from).toBe(expected)
+		})
+
 		it("offers no variables where the grammar needs a string", async ({
 			expect,
 		}) => {
@@ -184,6 +209,19 @@ describe("useLogQLQueryExtension", () => {
 				field: "level",
 				q: '{app="api"} | json',
 			})
+		})
+
+		it("starts the completion after the pipe in a regex label filter", async ({
+			expect,
+		}) => {
+			const { complete } = makeComplete()
+
+			const { labels, from } = await complete(
+				'{app="api"} | json | level=~"info|¦"',
+			)
+
+			expect(labels).toEqual(["api", 'a.b"c', "$env", "$window"])
+			expect(from).toBe(34)
 		})
 
 		it.for([
